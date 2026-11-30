@@ -5,6 +5,7 @@ from pathlib import Path
 from sql_test.executors import DuckDBExecutor
 from sql_test.integrations.app import serve
 from sql_test.integrations.app.serve import PortInUseError
+from sql_test.integrations.backend import Backend
 from sql_test.integrations.config import ConfigError, RepositoryConfig
 from sql_test.integrations.discover import discover
 from sql_test.integrations.init import InitError, init_repository
@@ -75,8 +76,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "app":
         # Missing config opens the settings page in the app instead of exiting.
+        # Backend.warm overlaps catalog parse with the matching executor connect.
         try:
-            serve(repository, executor=DuckDBExecutor(), port=args.port)
+            _catalog, executor = Backend.duckdb().warm(repository)
+        except ConfigError:
+            executor = DuckDBExecutor()
+        try:
+            serve(repository, executor=executor, port=args.port)
         except PortInUseError as error:
             print(error, file=sys.stderr)
             return 1
