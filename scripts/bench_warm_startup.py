@@ -1,4 +1,4 @@
-"""Fresh-process-style timings: sequential catalog+executor vs warm_startup.
+"""Fresh-process-style timings: sequential catalog+executor vs Backend.warm.
 
 Run: uv run python scripts/bench_warm_startup.py
 """
@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 
 from sql_test.executors import DuckDBExecutor
+from sql_test.integrations.backend import Backend
 from sql_test.integrations.config import RepositoryConfig
-from sql_test.integrations.warm import warm_startup
 
 REPO = Path(__file__).resolve().parents[1] / "examples" / "cdc-example"
 SAMPLES = 7
@@ -27,7 +27,7 @@ def sequential_ms() -> float:
 
 def parallel_ms() -> float:
     t0 = time.perf_counter()
-    warm_startup(REPO)
+    Backend.duckdb().warm(REPO)
     return (time.perf_counter() - t0) * 1000
 
 
@@ -64,7 +64,7 @@ if __name__ == "__main__":
     print(f"repository: {REPO}")
     print("--- same process (parse caches warm after first) ---")
     summarize("sequential", [sequential_ms() for _ in range(SAMPLES)])
-    summarize("warm_startup", [parallel_ms() for _ in range(SAMPLES)])
+    summarize("Backend.warm", [parallel_ms() for _ in range(SAMPLES)])
 
     print("--- fresh process (cold start) ---")
     seq = run_fresh(
@@ -74,11 +74,10 @@ if __name__ == "__main__":
         f"config = RepositoryConfig.load(Path({str(REPO)!r}))\n",
     )
     par = run_fresh(
-        f"warm_startup(Path({str(REPO)!r}))",
-        "from pathlib import Path\n"
-        "from sql_test.integrations.warm import warm_startup\n",
+        f"Backend.duckdb().warm(Path({str(REPO)!r}))",
+        "from pathlib import Path\nfrom sql_test.integrations.backend import Backend\n",
     )
     summarize("sequential", seq)
-    summarize("warm_startup", par)
+    summarize("Backend.warm", par)
     speedup = statistics.mean(seq) / statistics.mean(par)
     print(f"cold-start speedup: {speedup:.2f}x")
