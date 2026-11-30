@@ -8,6 +8,7 @@ from sql_test.integrations.app.serve import PortInUseError
 from sql_test.integrations.config import ConfigError, RepositoryConfig
 from sql_test.integrations.discover import discover
 from sql_test.integrations.init import InitError, init_repository
+from sql_test.integrations.warm import warm_startup
 from sql_test.testing import coverage_report
 
 
@@ -75,8 +76,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "app":
         # Missing config opens the settings page in the app instead of exiting.
+        # Overlap catalog parse with executor connect when the repo is ready.
         try:
-            serve(repository, executor=DuckDBExecutor(), port=args.port)
+            _catalog, executor = warm_startup(repository)
+        except ConfigError:
+            executor = DuckDBExecutor()
+        try:
+            serve(repository, executor=executor, port=args.port)
         except PortInUseError as error:
             print(error, file=sys.stderr)
             return 1
